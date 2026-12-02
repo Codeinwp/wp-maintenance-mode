@@ -454,6 +454,7 @@ class Test_Page_State extends WP_UnitTestCase {
 
 		// Any later request while the mode is still active must not republish it.
 		$this->boot_plugin( $this->make_settings( 1, $page_id ) );
+		do_action( 'wp_loaded' );
 		$this->assertSame( 'private', get_post_status( $page_id ) );
 
 		// And disabling the mode must not resurrect the pre-private status either.
@@ -485,6 +486,7 @@ class Test_Page_State extends WP_UnitTestCase {
 
 		// The plugin already used its one publish; the user's choice stays.
 		$this->boot_plugin( $this->make_settings( 1, $page_id ) );
+		do_action( 'wp_loaded' );
 		$this->assertSame( 'private', get_post_status( $page_id ) );
 
 		$this->boot_plugin( $this->make_settings( 0, $page_id ) );
