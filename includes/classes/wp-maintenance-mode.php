@@ -107,23 +107,9 @@ if ( ! class_exists( 'WP_Maintenance_Mode' ) ) {
 						update_post_meta( $this->plugin_settings['design']['page_id'], '_wp_page_template', 'templates/wpmm-page-template.php' );
 					}
 
-					if ( get_post_status( $this->plugin_settings['design']['page_id'] ) === 'private' ) {
-						$original_state = get_post_meta( $this->plugin_settings['design']['page_id'], '_wpmm_original_state', true );
-
-						// only publish the page that was private when first taken over, and
-						// only once: a private status the user chose afterwards is theirs to keep
-						if ( is_array( $original_state ) && isset( $original_state['status'] ) && $original_state['status'] === 'private' && ! get_post_meta( $this->plugin_settings['design']['page_id'], '_wpmm_applied_status', true ) ) {
-							add_filter( 'wpo_purge_all_cache_on_update', '__return_true' );
-							if ( function_exists( 'wp_functionality_constants' ) ) {
-								wp_functionality_constants();
-							}
-							wp_publish_post( $this->plugin_settings['design']['page_id'] );
-
-							// mark the publish as plugin-made, so restore can tell it apart
-							// from a status the user chose deliberately
-							update_post_meta( $this->plugin_settings['design']['page_id'], '_wpmm_applied_status', 'publish' );
-						}
-					}
+					// publishing saves the post, which needs WordPress fully set up: on WordPress 7.2
+					// it reads $wp_rewrite, which does not exist yet on plugins_loaded
+					add_action( 'wp_loaded', array( $this, 'publish_private_page' ) );
 				}
 
 				wpmm_record_show_on_front();
@@ -191,6 +177,35 @@ if ( ! class_exists( 'WP_Maintenance_Mode' ) ) {
 			}
 
 			return self::$instance;
+		}
+
+		/**
+		 * Publish the selected maintenance page if it was private when maintenance mode took it over.
+		 *
+		 * Only once: a private status the user chose afterwards is theirs to keep.
+		 *
+		 * @since 2.6.27
+		 * @return void
+		 */
+		public function publish_private_page() {
+			$page_id = (int) $this->plugin_settings['design']['page_id'];
+
+			if ( get_post_status( $page_id ) !== 'private' || get_post_meta( $page_id, '_wpmm_applied_status', true ) ) {
+				return;
+			}
+
+			$original_state = get_post_meta( $page_id, '_wpmm_original_state', true );
+
+			if ( ! is_array( $original_state ) || ! isset( $original_state['status'] ) || $original_state['status'] !== 'private' ) {
+				return;
+			}
+
+			add_filter( 'wpo_purge_all_cache_on_update', '__return_true' );
+			wp_publish_post( $page_id );
+
+			// mark the publish as plugin-made, so restore can tell it apart
+			// from a status the user chose deliberately
+			update_post_meta( $page_id, '_wpmm_applied_status', 'publish' );
 		}
 
 		/**
