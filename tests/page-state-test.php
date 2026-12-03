@@ -65,12 +65,47 @@ class Test_Page_State extends WP_UnitTestCase {
 
 		// Enabling maintenance mode publishes the private page so it can be served.
 		$this->boot_plugin( $this->make_settings( 1, $page_id ) );
+		do_action( 'wp_loaded' );
 		$this->assertSame( 'publish', get_post_status( $page_id ) );
 
 		// Disabling it puts the page back to private, not just any page to private.
 		$this->boot_plugin( $this->make_settings( 0, $page_id ) );
 		do_action( 'init' );
 		$this->assertSame( 'private', get_post_status( $page_id ) );
+	}
+
+	public function test_private_page_is_published_only_once_wordpress_has_loaded() {
+		global $wp_rewrite;
+
+		$page_id = self::factory()->post->create(
+			array(
+				'post_type'   => 'page',
+				'post_status' => 'private',
+			)
+		);
+
+		// WordPress 7.2 reads $wp_rewrite whenever a post is saved; on plugins_loaded it does not exist yet.
+		$rewrite    = $wp_rewrite;
+		$wp_rewrite = null;
+		add_action(
+			'wp_after_insert_post',
+			function () {
+				$GLOBALS['wp_rewrite']->using_permalinks();
+			}
+		);
+
+		try {
+			$this->boot_plugin( $this->make_settings( 1, $page_id ) );
+		} finally {
+			$wp_rewrite = $rewrite;
+		}
+
+		$this->assertSame( 'private', get_post_status( $page_id ) );
+
+		do_action( 'wp_loaded' );
+
+		$this->assertSame( 'publish', get_post_status( $page_id ) );
+		$this->assertSame( 'publish', get_post_meta( $page_id, '_wpmm_applied_status', true ) );
 	}
 
 	public function test_user_page_template_is_restored_on_disable_and_reapplied_on_enable() {
@@ -419,6 +454,7 @@ class Test_Page_State extends WP_UnitTestCase {
 
 		// Any later request while the mode is still active must not republish it.
 		$this->boot_plugin( $this->make_settings( 1, $page_id ) );
+		do_action( 'wp_loaded' );
 		$this->assertSame( 'private', get_post_status( $page_id ) );
 
 		// And disabling the mode must not resurrect the pre-private status either.
@@ -437,6 +473,7 @@ class Test_Page_State extends WP_UnitTestCase {
 
 		// The plugin legitimately publishes the originally private page once.
 		$this->boot_plugin( $this->make_settings( 1, $page_id ) );
+		do_action( 'wp_loaded' );
 		$this->assertSame( 'publish', get_post_status( $page_id ) );
 
 		// The user puts it back to private while the mode is still active.
@@ -449,6 +486,7 @@ class Test_Page_State extends WP_UnitTestCase {
 
 		// The plugin already used its one publish; the user's choice stays.
 		$this->boot_plugin( $this->make_settings( 1, $page_id ) );
+		do_action( 'wp_loaded' );
 		$this->assertSame( 'private', get_post_status( $page_id ) );
 
 		$this->boot_plugin( $this->make_settings( 0, $page_id ) );
@@ -567,6 +605,7 @@ class Test_Page_State extends WP_UnitTestCase {
 
 		// Maintenance mode takes the generated page over and publishes it.
 		$this->boot_plugin( $this->make_settings( 1, $page_id ) );
+		do_action( 'wp_loaded' );
 		$this->assertSame( 'publish', get_post_status( $page_id ) );
 
 		// The user imports another template into the same page while the mode is active.
@@ -577,6 +616,7 @@ class Test_Page_State extends WP_UnitTestCase {
 		$this->assertSame( 'publish', get_post_status( $page_id ) );
 
 		$this->boot_plugin( $this->make_settings( 1, $page_id ) );
+		do_action( 'wp_loaded' );
 		$this->assertSame( 'publish', get_post_status( $page_id ) );
 	}
 
@@ -713,6 +753,7 @@ class Test_Page_State extends WP_UnitTestCase {
 
 		// Maintenance mode is active: the page is taken over and published.
 		$this->boot_plugin( $this->make_settings( 1, $page_id ) );
+		do_action( 'wp_loaded' );
 		$this->assertSame( 'publish', get_post_status( $page_id ) );
 		$this->assertSame( 'page', get_option( 'show_on_front' ) );
 		$this->assertSame( 'posts', get_option( 'wpmm_original_show_on_front' ) );
