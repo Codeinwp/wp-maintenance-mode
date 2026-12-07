@@ -1,3 +1,8 @@
+##### [Version 2.6.27](https://github.com/Codeinwp/wp-maintenance-mode/compare/v2.6.26...v2.6.27) (2026-12-07)
+
+- Improved compatibility with coming WP version 7.2 by fixing critical error when maintenance mode published a private page
+- Updated dependencies
+
 ##### [Version 2.6.26](https://github.com/Codeinwp/wp-maintenance-mode/compare/v2.6.25...v2.6.26) (2026-11-13)
 
 - Enhanced security
