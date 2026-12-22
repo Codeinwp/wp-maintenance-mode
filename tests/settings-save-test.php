@@ -175,53 +175,73 @@ class Test_Settings_Save extends WP_UnitTestCase {
 		$message = $this->save_settings( $tab, array( 'options' => array( $tab => wp_slash( $form ) ) ) );
 		$this->assertSame( 'redirected', $message );
 
-		// core versions encode the apostrophe differently
-		return str_replace( '&#039;', '&apos;', wpmm_get_option( 'wpmm_settings' )[ $tab ][ $field ] );
+		return wpmm_get_option( 'wpmm_settings' )[ $tab ][ $field ];
 	}
 
 	/**
-	 * @return array<string, array{0: 'design'|'gdpr', 1: string, 2: string, 3: string}>
+	 * @return array<string, array{0: 'design'|'gdpr', 1: string, 2: string, 3: array<string, string>}>
 	 */
 	public function submitted_html(): array {
-		$link       = "<a href='https://example.org/privacy' target='_blank'>Policy</a>";
-		$saved_link = '<a href="https://example.org/privacy" target="_blank">Policy</a>';
+		$link            = "<a href='https://example.org/privacy' target='_blank'>Policy</a>";
+		$link_attributes = array(
+			'href'   => 'https://example.org/privacy',
+			'target' => '_blank',
+		);
 
 		return array(
 			'single-quoted image attributes' => array(
 				'design',
 				'text',
 				"<img alt='Logo' src='https://example.org/logo.png'>",
-				'<img alt="Logo" src="https://example.org/logo.png">',
+				array(
+					'alt' => 'Logo',
+					'src' => 'https://example.org/logo.png',
+				),
 			),
 			'single-quoted style'            => array(
 				'design',
 				'text',
 				"<p style='color: #333;max-width: 600px'>Back soon</p>",
-				'<p style="color: #333;max-width: 600px">Back soon</p>',
+				array( 'style' => 'color: #333;max-width: 600px' ),
 			),
 			'quoted font name'               => array(
 				'design',
 				'text',
 				'<p style="font-family: \'Open Sans\', serif;color: #333">Back soon</p>',
-				'<p style="font-family: &apos;Open Sans&apos;, serif;color: #333">Back soon</p>',
+				array( 'style' => "font-family: 'Open Sans', serif;color: #333" ),
 			),
-			'contact form tail link'         => array( 'gdpr', 'contact_form_tail', $link, $saved_link ),
-			'subscribe form tail link'       => array( 'gdpr', 'subscribe_form_tail', $link, $saved_link ),
+			'contact form tail link'         => array( 'gdpr', 'contact_form_tail', $link, $link_attributes ),
+			'subscribe form tail link'       => array( 'gdpr', 'subscribe_form_tail', $link, $link_attributes ),
 		);
+	}
+
+	/**
+	 * Compare parsed attributes: quote style, encoding and order depend on the core version.
+	 *
+	 * @param array<string, string> $expected Attribute values by name.
+	 * @param string                $html     HTML whose first tag is checked.
+	 */
+	private function assert_first_tag_attributes( array $expected, string $html ): void {
+		$tag = new WP_HTML_Tag_Processor( $html );
+		$this->assertTrue( $tag->next_tag(), $html );
+
+		foreach ( $expected as $name => $value ) {
+			$this->assertSame( $value, $tag->get_attribute( $name ), $html );
+		}
 	}
 
 	/**
 	 * @dataProvider submitted_html
 	 *
-	 * @param 'design'|'gdpr' $tab      Settings tab slug.
-	 * @param string          $field    Field name inside the tab.
-	 * @param string          $html     HTML as typed by the user.
-	 * @param string          $expected HTML expected after every save.
+	 * @param 'design'|'gdpr'       $tab        Settings tab slug.
+	 * @param string                $field      Field name inside the tab.
+	 * @param string                $html       HTML as typed by the user.
+	 * @param array<string, string> $attributes Attributes expected after every save.
 	 */
-	public function test_html_attributes_survive_repeated_saves( string $tab, string $field, string $html, string $expected ): void {
+	public function test_html_attributes_survive_repeated_saves( string $tab, string $field, string $html, array $attributes ): void {
 		$first_save = $this->save_and_reload_html( $tab, $field, $html );
-		$this->assertSame( $expected, $first_save );
-		$this->assertSame( $expected, $this->save_and_reload_html( $tab, $field, $first_save ) );
+		$this->assert_first_tag_attributes( $attributes, $first_save );
+		$this->assert_first_tag_attributes( $attributes, $this->save_and_reload_html( $tab, $field, $first_save ) );
 	}
 
 	public function test_backslashes_in_html_survive_saving(): void {
