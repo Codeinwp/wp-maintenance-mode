@@ -349,7 +349,7 @@ if ( ! class_exists( 'WP_Maintenance_Mode_Abilities' ) ) {
 						$to_save['general']['status'] = ! empty( $stored['general']['status'] ) ? 1 : 0;
 					}
 				}
-				update_option( 'wpmm_settings', $to_save );
+				wpmm_update_option( 'wpmm_settings', $to_save );
 
 				// same rule as the settings screen: purge when it is or becomes active, or gets deactivated.
 				if ( 1 === $old_status || 1 === $new_status ) {

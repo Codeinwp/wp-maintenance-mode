@@ -15,8 +15,17 @@ class Test_Settings_Save extends WP_UnitTestCase {
 	 */
 	private $settings;
 
+	/**
+	 * Settings the frontend singleton held before the test.
+	 *
+	 * @var array<string, mixed>
+	 */
+	private $cached_settings;
+
 	public function set_up(): void {
 		parent::set_up();
+
+		$this->cached_settings = WP_Maintenance_Mode::get_instance()->get_plugin_settings();
 
 		$this->settings = WP_Maintenance_Mode::get_instance()->default_settings();
 		update_option( 'wpmm_settings', $this->settings );
@@ -24,9 +33,66 @@ class Test_Settings_Save extends WP_UnitTestCase {
 	}
 
 	public function tear_down(): void {
+		$this->cache_settings( $this->cached_settings );
 		$_POST = array();
 		wp_set_current_user( 0 );
 		parent::tear_down();
+	}
+
+	/**
+	 * Replace the settings the frontend singleton loaded, which the admin instance copies.
+	 *
+	 * @param array<string, mixed> $settings Unslashed settings.
+	 */
+	private function cache_settings( array $settings ): void {
+		$property = new ReflectionProperty( 'WP_Maintenance_Mode', 'plugin_settings' );
+		$property->setAccessible( true );
+		$property->setValue( WP_Maintenance_Mode::get_instance(), $settings );
+	}
+
+	/**
+	 * Run an admin request handler as an administrator.
+	 *
+	 * @param string               $method       WP_Maintenance_Mode_Admin method.
+	 * @param string               $nonce_action Action the nonce is created for.
+	 * @param array<string, mixed> $fields       Submitted fields besides the nonce.
+	 * @return string The message the request ended with.
+	 */
+	private function run_handler( string $method, string $nonce_action, array $fields ): string {
+		$admin = wpmm_test_boot_admin();
+
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
+
+		$_POST = array_merge( array( '_wpnonce' => wp_create_nonce( $nonce_action ) ), $fields );
+
+		$redirect_catcher = function (): void {
+			// the settings form handler ends with wp_safe_redirect() + exit
+			throw new WPDieException( 'redirected' );
+		};
+		$die_handler      = function (): callable {
+			return function ( $message ): void {
+				throw new WPDieException( $message );
+			};
+		};
+		add_filter( 'wp_redirect', $redirect_catcher );
+		// outside of an AJAX request wp_send_json_*() ends with a bare die
+		add_filter( 'wp_doing_ajax', '__return_true' );
+		add_filter( 'wp_die_ajax_handler', $die_handler );
+
+		ob_start();
+		try {
+			$admin->$method();
+			$message = 'no response';
+		} catch ( WPDieException $e ) {
+			$message = $e->getMessage();
+		} finally {
+			ob_end_clean();
+			remove_filter( 'wp_redirect', $redirect_catcher );
+			remove_filter( 'wp_doing_ajax', '__return_true' );
+			remove_filter( 'wp_die_ajax_handler', $die_handler );
+		}
+
+		return $message;
 	}
 
 	/**
@@ -37,34 +103,7 @@ class Test_Settings_Save extends WP_UnitTestCase {
 	 * @return string The message the request ended with.
 	 */
 	private function save_settings( string $tab, array $fields ): string {
-		$admin = wpmm_test_boot_admin();
-
-		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
-
-		$_POST = array_merge(
-			array(
-				'_wpnonce' => wp_create_nonce( 'tab-' . $tab ),
-				'tab'      => $tab,
-			),
-			$fields
-		);
-
-		$redirect_catcher = function (): void {
-			// the handler ends with wp_safe_redirect() + exit
-			throw new WPDieException( 'redirected' );
-		};
-		add_filter( 'wp_redirect', $redirect_catcher );
-
-		try {
-			$admin->save_plugin_settings();
-			$message = 'no response';
-		} catch ( WPDieException $e ) {
-			$message = $e->getMessage();
-		} finally {
-			remove_filter( 'wp_redirect', $redirect_catcher );
-		}
-
-		return $message;
+		return $this->run_handler( 'save_plugin_settings', 'tab-' . $tab, array_merge( array( 'tab' => $tab ), $fields ) );
 	}
 
 	/**
@@ -244,9 +283,95 @@ class Test_Settings_Save extends WP_UnitTestCase {
 		$this->assert_first_tag_attributes( $attributes, $this->save_and_reload_html( $tab, $field, $first_save ) );
 	}
 
-	public function test_backslashes_in_html_survive_saving(): void {
-		$html = '<p>C:\dir</p>';
+	public function test_backslash_in_quoted_attribute_survives_repeated_saves(): void {
+		$expected = array( 'title' => 'C:\dir' );
 
-		$this->assertSame( $html, $this->save_and_reload_html( 'design', 'text', $html ) );
+		$first_save = $this->save_and_reload_html( 'design', 'text', "<p title='C:\dir'>C:\dir</p>" );
+		$this->assert_first_tag_attributes( $expected, $first_save );
+		$this->assertStringContainsString( '>C:\dir</p>', $first_save );
+
+		$second_save = $this->save_and_reload_html( 'design', 'text', $first_save );
+		$this->assert_first_tag_attributes( $expected, $second_save );
+		$this->assertStringContainsString( '>C:\dir</p>', $second_save );
+	}
+
+	/**
+	 * Store settings with backslashes the way the settings form does, and load them.
+	 */
+	private function seed_backslash_settings(): void {
+		$this->settings['design']['text']             = '<p>C:\dir</p>';
+		$this->settings['design']['other_custom_css'] = 'a:before { content: "\201C"; }';
+		$this->settings['gdpr']['contact_form_tail']  = '<p>D:\dir</p>';
+		update_option( 'wpmm_settings', wp_slash( $this->settings ) );
+		$this->cache_settings( $this->settings );
+	}
+
+	private function assert_backslashes_kept(): void {
+		$saved = wpmm_get_option( 'wpmm_settings' );
+
+		$this->assertSame( '<p>C:\dir</p>', $saved['design']['text'] );
+		$this->assertSame( 'a:before { content: "\201C"; }', $saved['design']['other_custom_css'] );
+		$this->assertSame( '<p>D:\dir</p>', $saved['gdpr']['contact_form_tail'] );
+	}
+
+	/**
+	 * @return array<string, array{0: string, 1: string, 2: array<string, mixed>}>
+	 */
+	public function settings_writers(): array {
+		return array(
+			'another tab is saved'      => array( 'save_plugin_settings', 'tab-general', array( 'tab' => 'general', 'options' => array( 'general' => array( 'status' => '0' ) ) ) ),
+			'another tab is reset'      => array( 'reset_plugin_settings', 'tab-general', array( 'tab' => 'general' ) ),
+			'a page is selected'        => array( 'select_page', 'tab-design', array( 'page_id' => '0' ) ),
+			'a template is inserted'    => array( 'insert_template', 'tab-design', array( 'source' => 'tab-design', 'template_slug' => 'coming-soon-1', 'category' => 'coming-soon' ) ),
+			'a category is switched to' => array( 'change_template_category', 'tab-design', array( 'category' => 'maintenance' ) ),
+		);
+	}
+
+	/**
+	 * @dataProvider settings_writers
+	 *
+	 * @param string               $method       WP_Maintenance_Mode_Admin method.
+	 * @param string               $nonce_action Action the nonce is created for.
+	 * @param array<string, mixed> $fields       Submitted fields besides the nonce.
+	 */
+	public function test_stored_backslashes_survive_when( string $method, string $nonce_action, array $fields ): void {
+		$this->seed_backslash_settings();
+
+		$this->run_handler( $method, $nonce_action, $fields );
+
+		$this->assert_backslashes_kept();
+	}
+
+	public function test_stored_backslashes_survive_the_set_mode_ability(): void {
+		$this->seed_backslash_settings();
+
+		$result = WP_Maintenance_Mode_Abilities::set_mode( array( 'bypass_bots' => true ) );
+
+		$this->assertSame( array( 'bypass_bots' ), $result['changed'] );
+		$this->assertSame( 1, wpmm_get_option( 'wpmm_settings' )['general']['bypass_bots'] );
+		$this->assert_backslashes_kept();
+	}
+
+	public function test_stored_backslashes_survive_opening_the_settings_screen(): void {
+		$this->settings['design']['template_category'] = null;
+		$this->seed_backslash_settings();
+		update_option( 'wpmm_new_look', '1' );
+		update_option( 'wpmm_fresh_install', '0' );
+		// skips the Otter notice, which needs SDK functions the suite does not load
+		update_option( 'active_plugins', array( 'otter-blocks/otter-blocks.php' ) );
+		$admin            = wpmm_test_boot_admin();
+		$previous_title   = $GLOBALS['title'] ?? null;
+		$GLOBALS['title'] = 'LightStart';
+
+		ob_start();
+		try {
+			$admin->display_plugin_settings();
+		} finally {
+			ob_end_clean();
+			$GLOBALS['title'] = $previous_title;
+		}
+
+		$this->assertSame( 'all', wpmm_get_option( 'wpmm_settings' )['design']['template_category'] );
+		$this->assert_backslashes_kept();
 	}
 }

@@ -460,7 +460,8 @@ if ( ! class_exists( 'WP_Maintenance_Mode_Admin' ) ) {
 				wp_die( esc_html__( 'The submitted settings are invalid.', 'wp-maintenance-mode' ), '', array( 'response' => 400 ) );
 			}
 
-			// Do some sanitizations
+			// Do some sanitizations. The payload stays slashed until it is stored below,
+			// because set_datajs_file() relies on it; only kses needs unslashed HTML.
 			switch ( $tab ) {
 				case 'general':
 					$_POST['options']['general']['status'] = (int) $_POST['options']['general']['status'];
@@ -516,7 +517,7 @@ if ( ! class_exists( 'WP_Maintenance_Mode_Admin' ) ) {
 					$_POST['options']['design']['heading_color'] = sanitize_hex_color( $_POST['options']['design']['heading_color'] );
 
 					add_filter( 'safe_style_css', array( $this, 'add_safe_style_css' ) ); // add before we save
-					$_POST['options']['design']['text']       = wp_slash( wp_kses_post( wp_unslash( $_POST['options']['design']['text'] ) ) ); // wpmm_get_option() strips slashes on read
+					$_POST['options']['design']['text']       = wp_slash( wp_kses_post( wp_unslash( $_POST['options']['design']['text'] ) ) );
 					$_POST['options']['design']['text_color'] = sanitize_hex_color( $_POST['options']['design']['text_color'] );
 					remove_filter( 'safe_style_css', array( $this, 'add_safe_style_css' ) ); // remove after we save
 
@@ -623,8 +624,8 @@ if ( ! class_exists( 'WP_Maintenance_Mode_Admin' ) ) {
 					$_POST['options']['gdpr']['policy_page_label']   = sanitize_text_field( $_POST['options']['gdpr']['policy_page_label'] );
 					$_POST['options']['gdpr']['policy_page_link']    = esc_url_raw( $_POST['options']['gdpr']['policy_page_link'] );
 					$_POST['options']['gdpr']['policy_page_target']  = (int) $_POST['options']['gdpr']['policy_page_target'];
-					$_POST['options']['gdpr']['contact_form_tail']   = wp_slash( wp_kses( wp_unslash( $_POST['options']['gdpr']['contact_form_tail'] ), wpmm_gdpr_textarea_allowed_html() ) ); // wpmm_get_option() strips slashes on read
-					$_POST['options']['gdpr']['subscribe_form_tail'] = wp_slash( wp_kses( wp_unslash( $_POST['options']['gdpr']['subscribe_form_tail'] ), wpmm_gdpr_textarea_allowed_html() ) ); // wpmm_get_option() strips slashes on read
+					$_POST['options']['gdpr']['contact_form_tail']   = wp_slash( wp_kses( wp_unslash( $_POST['options']['gdpr']['contact_form_tail'] ), wpmm_gdpr_textarea_allowed_html() ) );
+					$_POST['options']['gdpr']['subscribe_form_tail'] = wp_slash( wp_kses( wp_unslash( $_POST['options']['gdpr']['subscribe_form_tail'] ), wpmm_gdpr_textarea_allowed_html() ) );
 
 					// Delete cache when is activated
 					if ( ! empty( $this->plugin_settings['general']['status'] ) && $this->plugin_settings['general']['status'] === 1 ) {
@@ -634,7 +635,7 @@ if ( ! class_exists( 'WP_Maintenance_Mode_Admin' ) ) {
 			}
 
 			// save settings
-			$this->plugin_settings[ $tab ] = $_POST['options'][ $tab ];
+			$this->plugin_settings[ $tab ] = wp_unslash( $_POST['options'][ $tab ] );
 
 			$redirect_to = wpmm_option_page_url();
 			if ( ! empty( $_POST['options']['is_network_site'] ) ) {
@@ -648,7 +649,7 @@ if ( ! class_exists( 'WP_Maintenance_Mode_Admin' ) ) {
 				);
 				update_network_option( get_current_network_id(), 'wpmm_settings_network', $this->plugin_settings );
 			} else {
-				update_option( 'wpmm_settings', $this->plugin_settings );
+				wpmm_update_option( 'wpmm_settings', $this->plugin_settings );
 			}
 
 			// redirect back
@@ -705,7 +706,7 @@ if ( ! class_exists( 'WP_Maintenance_Mode_Admin' ) ) {
 
 				// update options using the default values
 				$this->plugin_settings[ $tab ] = $this->plugin_default_settings[ $tab ];
-				update_option( 'wpmm_settings', $this->plugin_settings );
+				wpmm_update_option( 'wpmm_settings', $this->plugin_settings );
 
 				wp_send_json_success();
 			} catch ( Exception $ex ) {
@@ -733,7 +734,7 @@ if ( ! class_exists( 'WP_Maintenance_Mode_Admin' ) ) {
 
 			$this->switch_selected_page( $page_id );
 
-			update_option( 'wpmm_settings', $this->plugin_settings );
+			wpmm_update_option( 'wpmm_settings', $this->plugin_settings );
 
 			wp_send_json_success();
 		}
@@ -842,7 +843,7 @@ if ( ! class_exists( 'WP_Maintenance_Mode_Admin' ) ) {
 			}
 
 			update_option( 'wpmm_page_category', $category );
-			update_option( 'wpmm_settings', $this->plugin_settings );
+			wpmm_update_option( 'wpmm_settings', $this->plugin_settings );
 			if ( 'wizard' === $source ) {
 				wpmm_delete_cache();
 			}
@@ -959,8 +960,8 @@ if ( ! class_exists( 'WP_Maintenance_Mode_Admin' ) ) {
 				die( esc_html__( 'Empty field: category.', 'wp-maintenance-mode' ) );
 			}
 
-			$this->plugin_settings['design']['template_category'] = $_POST['category'];
-			update_option( 'wpmm_settings', $this->plugin_settings );
+			$this->plugin_settings['design']['template_category'] = wp_unslash( $_POST['category'] );
+			wpmm_update_option( 'wpmm_settings', $this->plugin_settings );
 
 			wp_send_json_success();
 		}
