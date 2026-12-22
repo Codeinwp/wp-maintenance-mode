@@ -250,6 +250,25 @@ function wpmm_get_option( $option, $default_value = false ) {
 }
 
 /**
+ * Stores unslashed settings with the slashes `wpmm_get_option()` strips on read
+ *
+ * @param string               $option
+ * @param array<string, mixed> $value
+ * @return bool
+ */
+function wpmm_update_option( string $option, array $value ): bool {
+	// wp_slash() casts integers to strings before WordPress 5.5
+	$slashed = map_deep(
+		$value,
+		static function ( $item ) {
+			return is_string( $item ) ? addslashes( $item ) : $item;
+		}
+	);
+
+	return update_option( $option, $slashed );
+}
+
+/**
  * Sanitize Google Analytics SiteID code
  *
  * Valid examples:

@@ -539,16 +539,17 @@ if ( ! class_exists( 'WP_Maintenance_Mode' ) ) {
 					$default_options['general']['admin_link'] = $old_options['admin_link'];
 				}
 
+				// 1.x stored title, heading and text unslashed, but wpmm_get_option() strips slashes
 				if ( ! empty( $old_options['title'] ) ) {
-					$default_options['design']['title'] = $old_options['title'];
+					$default_options['design']['title'] = wp_slash( $old_options['title'] );
 				}
 
 				if ( ! empty( $old_options['heading'] ) ) {
-					$default_options['design']['heading'] = $old_options['heading'];
+					$default_options['design']['heading'] = wp_slash( $old_options['heading'] );
 				}
 
 				if ( ! empty( $old_options['text'] ) ) {
-					$default_options['design']['text'] = $old_options['text'];
+					$default_options['design']['text'] = wp_slash( $old_options['text'] );
 				}
 
 				if ( isset( $old_options['radio'] ) ) {

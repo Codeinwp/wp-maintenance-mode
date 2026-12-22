@@ -284,7 +284,7 @@ $hyve_url = add_query_arg(
 								<?php
 								if ( ! isset( $this->plugin_settings['design']['template_category'] ) ) {
 									$this->plugin_settings['design']['template_category'] = 'all';
-									update_option( 'wpmm_settings', $this->plugin_settings );
+									wpmm_update_option( 'wpmm_settings', $this->plugin_settings );
 								}
 
 								$selected_category = $this->plugin_settings['design']['template_category'];
