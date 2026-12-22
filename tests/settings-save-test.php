@@ -32,7 +32,7 @@ class Test_Settings_Save extends WP_UnitTestCase {
 	/**
 	 * Submit a settings tab form as an administrator.
 	 *
-	 * @param 'general'|'design'|'modules'|'bot'            $tab    Settings tab slug.
+	 * @param 'general'|'design'|'modules'|'bot'|'gdpr'     $tab    Settings tab slug.
 	 * @param array{options?: string|array<string, mixed>} $fields Submitted fields besides nonce and tab.
 	 * @return string The message the request ended with.
 	 */
@@ -158,5 +158,75 @@ class Test_Settings_Save extends WP_UnitTestCase {
 
 		$this->assertSame( 'redirected', $message );
 		$this->assertSame( 1, get_option( 'wpmm_settings' )['general']['status'] );
+	}
+
+	/**
+	 * Submit one HTML field of a tab, slashed the way WordPress slashes request data.
+	 *
+	 * @param 'design'|'gdpr' $tab   Settings tab slug.
+	 * @param string          $field Field name inside the tab.
+	 * @param string          $html  HTML as typed by the user.
+	 * @return string The field value the settings screen loads after the save.
+	 */
+	private function save_and_reload_html( string $tab, string $field, string $html ): string {
+		$form           = $this->settings[ $tab ];
+		$form[ $field ] = $html;
+
+		$message = $this->save_settings( $tab, array( 'options' => array( $tab => wp_slash( $form ) ) ) );
+		$this->assertSame( 'redirected', $message );
+
+		// core versions encode the apostrophe differently
+		return str_replace( '&#039;', '&apos;', wpmm_get_option( 'wpmm_settings' )[ $tab ][ $field ] );
+	}
+
+	/**
+	 * @return array<string, array{0: 'design'|'gdpr', 1: string, 2: string, 3: string}>
+	 */
+	public function submitted_html(): array {
+		$link       = "<a href='https://example.org/privacy' target='_blank'>Policy</a>";
+		$saved_link = '<a href="https://example.org/privacy" target="_blank">Policy</a>';
+
+		return array(
+			'single-quoted image attributes' => array(
+				'design',
+				'text',
+				"<img alt='Logo' src='https://example.org/logo.png'>",
+				'<img alt="Logo" src="https://example.org/logo.png">',
+			),
+			'single-quoted style'            => array(
+				'design',
+				'text',
+				"<p style='color: #333;max-width: 600px'>Back soon</p>",
+				'<p style="color: #333;max-width: 600px">Back soon</p>',
+			),
+			'quoted font name'               => array(
+				'design',
+				'text',
+				'<p style="font-family: \'Open Sans\', serif;color: #333">Back soon</p>',
+				'<p style="font-family: &apos;Open Sans&apos;, serif;color: #333">Back soon</p>',
+			),
+			'contact form tail link'         => array( 'gdpr', 'contact_form_tail', $link, $saved_link ),
+			'subscribe form tail link'       => array( 'gdpr', 'subscribe_form_tail', $link, $saved_link ),
+		);
+	}
+
+	/**
+	 * @dataProvider submitted_html
+	 *
+	 * @param 'design'|'gdpr' $tab      Settings tab slug.
+	 * @param string          $field    Field name inside the tab.
+	 * @param string          $html     HTML as typed by the user.
+	 * @param string          $expected HTML expected after every save.
+	 */
+	public function test_html_attributes_survive_repeated_saves( string $tab, string $field, string $html, string $expected ): void {
+		$first_save = $this->save_and_reload_html( $tab, $field, $html );
+		$this->assertSame( $expected, $first_save );
+		$this->assertSame( $expected, $this->save_and_reload_html( $tab, $field, $first_save ) );
+	}
+
+	public function test_backslashes_in_html_survive_saving(): void {
+		$html = '<p>C:\dir</p>';
+
+		$this->assertSame( $html, $this->save_and_reload_html( 'design', 'text', $html ) );
 	}
 }

@@ -516,7 +516,7 @@ if ( ! class_exists( 'WP_Maintenance_Mode_Admin' ) ) {
 					$_POST['options']['design']['heading_color'] = sanitize_hex_color( $_POST['options']['design']['heading_color'] );
 
 					add_filter( 'safe_style_css', array( $this, 'add_safe_style_css' ) ); // add before we save
-					$_POST['options']['design']['text']       = wp_kses_post( $_POST['options']['design']['text'] );
+					$_POST['options']['design']['text']       = wp_slash( wp_kses_post( wp_unslash( $_POST['options']['design']['text'] ) ) ); // wpmm_get_option() strips slashes on read
 					$_POST['options']['design']['text_color'] = sanitize_hex_color( $_POST['options']['design']['text_color'] );
 					remove_filter( 'safe_style_css', array( $this, 'add_safe_style_css' ) ); // remove after we save
 
@@ -623,8 +623,8 @@ if ( ! class_exists( 'WP_Maintenance_Mode_Admin' ) ) {
 					$_POST['options']['gdpr']['policy_page_label']   = sanitize_text_field( $_POST['options']['gdpr']['policy_page_label'] );
 					$_POST['options']['gdpr']['policy_page_link']    = esc_url_raw( $_POST['options']['gdpr']['policy_page_link'] );
 					$_POST['options']['gdpr']['policy_page_target']  = (int) $_POST['options']['gdpr']['policy_page_target'];
-					$_POST['options']['gdpr']['contact_form_tail']   = wp_kses( $_POST['options']['gdpr']['contact_form_tail'], wpmm_gdpr_textarea_allowed_html() );
-					$_POST['options']['gdpr']['subscribe_form_tail'] = wp_kses( $_POST['options']['gdpr']['subscribe_form_tail'], wpmm_gdpr_textarea_allowed_html() );
+					$_POST['options']['gdpr']['contact_form_tail']   = wp_slash( wp_kses( wp_unslash( $_POST['options']['gdpr']['contact_form_tail'] ), wpmm_gdpr_textarea_allowed_html() ) ); // wpmm_get_option() strips slashes on read
+					$_POST['options']['gdpr']['subscribe_form_tail'] = wp_slash( wp_kses( wp_unslash( $_POST['options']['gdpr']['subscribe_form_tail'] ), wpmm_gdpr_textarea_allowed_html() ) ); // wpmm_get_option() strips slashes on read
 
 					// Delete cache when is activated
 					if ( ! empty( $this->plugin_settings['general']['status'] ) && $this->plugin_settings['general']['status'] === 1 ) {
