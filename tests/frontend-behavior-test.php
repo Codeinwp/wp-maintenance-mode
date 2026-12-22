@@ -155,4 +155,21 @@ class Test_Frontend_Behavior extends WP_UnitTestCase {
 		$notice = get_option( 'wpmm_notice' );
 		$this->assertNotEmpty( $notice['msg'] );
 	}
+
+	public function test_backslashes_in_v18_content_survive_the_migration(): void {
+		$content = array(
+			'title'   => 'Title C:\dir',
+			'heading' => 'Heading C:\dir',
+			'text'    => '<p>Text C:\dir</p>',
+		);
+		delete_option( 'wpmm_settings' );
+		update_option( 'wp-maintenance-mode', $content );
+
+		WP_Maintenance_Mode::single_activate();
+		$this->assertSame( $content, array_intersect_key( wpmm_get_option( 'wpmm_settings' )['design'], $content ) );
+
+		// the old option is still there, but existing v2 settings must stay as they are
+		WP_Maintenance_Mode::single_activate();
+		$this->assertSame( $content, array_intersect_key( wpmm_get_option( 'wpmm_settings' )['design'], $content ) );
+	}
 }
